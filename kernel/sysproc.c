@@ -6,6 +6,7 @@
 #include "spinlock.h"
 #include "proc.h"
 #include "vm.h"
+#include "vmflags.h"
 
 uint64
 sys_exit(void)
@@ -109,4 +110,108 @@ sys_uptime(void)
   xticks = ticks;
   release(&tickslock);
   return xticks;
+}
+
+// Печать индекса в формате 0xXXX (3 16-цифры)
+static void
+print_hex_index(int i)
+{
+  printk("0x");
+  if (i < 0x10)
+    printk("00");
+  else if (i < 0x100)
+    printk("0");
+  printk("%x", i);
+}
+
+static void
+ptdump_walk(pagetable_t pagetable, int level)
+{
+  for (int i = 0; i < 512; i++) {
+    pte_t pte = pagetable[i];
+    if (pte & PTE_V) {
+      for (int j = 0; j < (2 - level) * 9; j++)
+        printk(".");
+
+      print_hex_index(i);
+
+      printk(" -> %p ", (void *)PTE2PA(pte));
+
+      char flags[8];
+      flags[0] = (pte & PTE_R) ? 'R' : '_';
+      flags[1] = (pte & PTE_W) ? 'W' : '_';
+      flags[2] = (pte & PTE_X) ? 'X' : '_';
+      flags[3] = (pte & PTE_U) ? 'U' : '_';
+      flags[4] = (pte & PTE_G) ? 'G' : '_';
+      flags[5] = (pte & PTE_A) ? 'A' : '_';
+      flags[6] = (pte & PTE_D) ? 'D' : '_';
+      flags[7] = 0;
+      printk("%s\n", flags);
+
+      if ((pte & (PTE_R | PTE_W | PTE_X)) == 0 && level > 0) {
+        ptdump_walk((pagetable_t)PTE2PA(pte), level - 1);
+      }
+    }
+  }
+}
+
+uint64
+sys_ptdump(void)
+{
+  struct proc *p = myproc();
+  printk("PAGETABLE %p\n", (void *)p->pagetable);
+  ptdump_walk(p->pagetable, 2);
+  return 0;
+}
+
+uint64
+sys_pteclear(void)
+{
+  uint64 addr = 0;
+  uint64 len = 0;
+  int flags = 0;
+  argaddr(0, &addr);
+  argaddr(1, &len);
+  argint(2, &flags);
+
+  return pteclear(myproc()->pagetable, addr, len, flags);
+}
+
+uint64
+sys_vm_check(void)
+{
+  uint64 va;
+  int len, flags;
+
+  argaddr(0, &va);
+  argint(1, &len);
+  argint(2, &flags);
+
+  if (flags <= 0 || (flags & ~(VM_ACCESSED | VM_DIRTY)))
+    return -1;
+
+  uint64 mask = 0;
+  if (flags & VM_ACCESSED)
+    mask |= PTE_A;
+  if (flags & VM_DIRTY)
+    mask |= PTE_D;
+
+  if (len <= 0 || va >= MAXVA || va + len > MAXVA)
+    return -1;
+
+  pagetable_t pt = myproc()->pagetable;
+  uint64 first = PGROUNDDOWN(va);
+  uint64 last = PGROUNDDOWN(va + len - 1);
+  int found = 0;
+
+  for (uint64 a = first;; a += PGSIZE) {
+    pte_t *pte = walk(pt, a, 0);
+    if (pte == 0 || (*pte & PTE_V) == 0 || (*pte & PTE_U) == 0)
+      return -1;
+    if ((*pte & mask) != 0)
+      found = 1;
+    if (a == last)
+      break;
+  }
+  return found;
 }
