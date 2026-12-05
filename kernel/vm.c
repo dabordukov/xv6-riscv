@@ -489,3 +489,34 @@ ismapped(pagetable_t pagetable, uint64 va)
   }
   return 0;
 }
+
+int
+pteclear(pagetable_t pagetable, uint64 va, uint64 len, int flags)
+{
+  struct proc *p = myproc();
+  if (va >= p->sz || va + len > p->sz || va + len < va) {
+    return -1;
+  }
+
+  if (flags == 0 || (flags & ~(PTE_A | PTE_D)) != 0) {
+    return -2;
+  }
+
+  if (len == 0) {
+    return -2;
+  }
+
+  uint64 end = va + len;
+  for (uint64 va0 = PGROUNDDOWN(va); va0 < end; va0 += PGSIZE) {
+    pte_t *pte = walk(pagetable, va0, 0);
+    if (pte == 0 || (*pte & PTE_V) == 0 || (*pte & PTE_U) == 0) {
+      return -1;
+    }
+
+    *pte &= ~flags;
+  }
+
+  sfence_vma();
+
+  return 0;
+}
