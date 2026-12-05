@@ -498,11 +498,7 @@ pteclear(pagetable_t pagetable, uint64 va, uint64 len, int flags)
     return -1;
   }
 
-  if (flags == 0 || (flags & ~(PTE_A | PTE_D)) != 0) {
-    return -2;
-  }
-
-  if (len == 0) {
+  if (len == 0 || flags == 0 || (flags & ~(PTE_A | PTE_D)) != 0) {
     return -2;
   }
 
