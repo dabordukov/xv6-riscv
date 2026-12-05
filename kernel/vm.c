@@ -512,7 +512,10 @@ pteclear(pagetable_t pagetable, uint64 va, uint64 len, int flags)
     if (pte == 0 || (*pte & PTE_V) == 0 || (*pte & PTE_U) == 0) {
       return -1;
     }
+  }
 
+  for (uint64 va0 = PGROUNDDOWN(va); va0 < end; va0 += PGSIZE) {
+    pte_t *pte = walk(pagetable, va0, 0);
     *pte &= ~flags;
   }
 
