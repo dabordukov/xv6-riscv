@@ -105,6 +105,7 @@ extern uint64 sys_close(void);
 extern uint64 sys_sync(void);
 extern uint64 sys_ptdump(void);
 extern uint64 sys_pteclear(void);
+extern uint64 sys_vm_check(void);
 
 // An array mapping syscall numbers from syscall.h
 // to the function that handles the system call.
@@ -134,6 +135,7 @@ static uint64 (*syscalls[])(void) = {
   [SYS_sync]    = sys_sync,
   [SYS_ptdump]  = sys_ptdump,
   [SYS_pteclear] = sys_pteclear,
+  [SYS_vm_check] = sys_vm_check,
   // clang-format on
 };
 

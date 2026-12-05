@@ -6,6 +6,7 @@
 #include "spinlock.h"
 #include "proc.h"
 #include "vm.h"
+#include "vmflags.h"
 
 uint64
 sys_exit(void)
@@ -162,6 +163,7 @@ sys_ptdump(void)
   ptdump_walk(p->pagetable, 2);
   return 0;
 }
+
 uint64
 sys_pteclear(void)
 {
@@ -173,4 +175,43 @@ sys_pteclear(void)
   argint(2, &flags);
 
   return pteclear(myproc()->pagetable, addr, len, flags);
+}
+
+uint64
+sys_vm_check(void)
+{
+  uint64 va;
+  int len, flags;
+
+  argaddr(0, &va);
+  argint(1, &len);
+  argint(2, &flags);
+
+  if (flags <= 0 || (flags & ~(VM_ACCESSED | VM_DIRTY)))
+    return -1;
+
+  uint64 mask = 0;
+  if (flags & VM_ACCESSED)
+    mask |= PTE_A;
+  if (flags & VM_DIRTY)
+    mask |= PTE_D;
+
+  if (len <= 0 || va >= MAXVA || va + len > MAXVA)
+    return -1;
+
+  pagetable_t pt = myproc()->pagetable;
+  uint64 first = PGROUNDDOWN(va);
+  uint64 last = PGROUNDDOWN(va + len - 1);
+  int found = 0;
+
+  for (uint64 a = first;; a += PGSIZE) {
+    pte_t *pte = walk(pt, a, 0);
+    if (pte == 0 || (*pte & PTE_V) == 0 || (*pte & PTE_U) == 0)
+      return -1;
+    if ((*pte & mask) != 0)
+      found = 1;
+    if (a == last)
+      break;
+  }
+  return found;
 }

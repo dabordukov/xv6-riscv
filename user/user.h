@@ -26,6 +26,7 @@ int pause(int);
 int uptime(void);
 int sync(void);
 int pteclear(void *, uint64, int);
+int vm_check(void *, int, int);
 
 // ulib.c
 int stat(const char *, struct stat *);

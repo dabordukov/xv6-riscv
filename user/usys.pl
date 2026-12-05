@@ -45,4 +45,4 @@ entry("uptime");
 entry("sync");
 entry("ptdump");
 entry("pteclear");
-
+entry("vm_check");
