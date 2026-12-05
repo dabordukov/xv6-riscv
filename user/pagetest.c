@@ -1,5 +1,6 @@
 #include "kernel/types.h"
 #include "kernel/stat.h"
+#include "kernel/vmflags.h"
 #include "user/user.h"
 
 #define PGSIZE 4096
@@ -9,6 +10,7 @@
 volatile int global = 1111;
 
 void pteclear_checked(void *addr, uint64 len, int flags);
+void vm_check_checked(void *addr, int len, int flags, int expected);
 
 int
 main(int argc, char *argv[])
@@ -35,6 +37,7 @@ main(int argc, char *argv[])
   pteclear_checked((void *)&local, sizeof(local), PTE_A | PTE_D);
   pteclear_checked((void *)arr, sizeof(arr), PTE_A | PTE_D);
   pteclear_checked((void *)heap_arr, heap_size, PTE_A | PTE_D);
+  vm_check_checked((void *)heap_arr, heap_size, VM_ACCESSED | VM_DIRTY, 0);
 
   printf(
     "\n============== AFTER CLEARING A AND D FLAGS ON ALL PAGES ==============\n");
@@ -46,6 +49,11 @@ main(int argc, char *argv[])
   sum += heap_arr[0];
   sum += heap_arr[PGSIZE + 100];
   sum += heap_arr[2 * PGSIZE + 5];
+  vm_check_checked((void *)&global, sizeof(global), VM_ACCESSED, 1);
+  vm_check_checked((void *)&global, sizeof(global), VM_DIRTY, 0);
+  vm_check_checked((void *)arr, sizeof(arr), VM_ACCESSED, 1);
+  vm_check_checked((void *)heap_arr, heap_size, VM_ACCESSED, 1);
+  vm_check_checked((void *)heap_arr, heap_size, VM_DIRTY, 0);
 
   printf(
     "\n============== AFTER READING DATA (A flag appears, sum=%d) ==============\n",
@@ -58,6 +66,10 @@ main(int argc, char *argv[])
   heap_arr[0] = 'X';
   heap_arr[PGSIZE + 100] = 'Y';
   heap_arr[2 * PGSIZE + 5] = 'Z';
+  vm_check_checked((void *)&global, sizeof(global), VM_ACCESSED | VM_DIRTY, 1);
+  vm_check_checked((void *)&local, sizeof(local), VM_ACCESSED | VM_DIRTY, 1);
+  vm_check_checked((void *)arr, sizeof(arr), VM_ACCESSED | VM_DIRTY, 1);
+  vm_check_checked((void *)heap_arr, heap_size, VM_ACCESSED | VM_DIRTY, 1);
 
   printf(
     "\n============== AFTER MODIFYING DATA (A and D flags appear) ==============\n");
@@ -67,6 +79,7 @@ main(int argc, char *argv[])
   pteclear_checked((void *)&local, sizeof(local), PTE_A | PTE_D);
   pteclear_checked((void *)arr, sizeof(arr), PTE_A | PTE_D);
   pteclear_checked((void *)heap_arr, heap_size, PTE_A | PTE_D);
+  vm_check_checked((void *)heap_arr, heap_size, VM_ACCESSED | VM_DIRTY, 0);
   printf(
     "\n============== AFTER CLEARING A AND D FLAGS ON ALL PAGES ==============\n");
   ptdump();
@@ -86,6 +99,16 @@ pteclear_checked(void *addr, uint64 len, int flags)
   int ret = pteclear(addr, len, flags);
   if (ret < 0) {
     fprintf(2, "pteclear failed with return value: %d\n", ret);
+    exit(1);
+  }
+}
+
+void
+vm_check_checked(void *addr, int len, int flags, int expected)
+{
+  int ret = vm_check(addr, len, flags);
+  if (ret != expected) {
+    fprintf(2, "vm_check failed: expected %d, got %d\n", expected, ret);
     exit(1);
   }
 }
